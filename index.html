@@ -3,20 +3,161 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>WebAudio Synth Lab 1 - Stephanie Ng.</title>
+    <title>WebAudio Synth Lab 2 - Stephanie Ng.</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <div class="container">
-      <h1>Stephanie's Keyboard</h1>
-      <div class="controls">
-        <label for="waveform">Waveform:</label>
-        <select id="waveform">
-          <option value="sine">Sine</option>
-          <option value="square">Square</option>
-          <option value="sawtooth">Sawtooth</option>
-          <option value="triangle">Triangle</option>
-        </select>
+      <h1>Stephanie's Synth</h1>
+      <div class="controls-wrapper">
+        <div class="controls-section">
+          <h3>Synthesis</h3>
+          <div class="controls-row">
+            <label for="synth-mode">Mode:</label>
+            <select id="synth-mode">
+              <option value="additive">Additive</option>
+              <option value="am">AM</option>
+              <option value="fm">FM</option>
+            </select>
+          </div>
+
+          <div class="controls-row">
+            <label for="mod-freq"
+              >Mod Freq: <span id="mod-freq-val">100</span>Hz</label
+            >
+            <input
+              type="range"
+              id="mod-freq"
+              min="0"
+              max="1000"
+              step="10"
+              value="100"
+            />
+          </div>
+
+          <div class="controls-row">
+            <label for="mod-param"
+              >Param 2: <span id="mod-param-val">50</span></label
+            >
+            <input
+              type="range"
+              id="mod-param"
+              min="0"
+              max="1000"
+              step="10"
+              value="50"
+            />
+          </div>
+
+          <div class="controls-row" id="partials-row">
+            <label for="num-partials"
+              >Partials: <span id="num-partials-val">4</span></label
+            >
+            <input
+              type="range"
+              id="num-partials"
+              min="1"
+              max="8"
+              step="1"
+              value="4"
+            />
+          </div>
+        </div>
+
+        <div class="controls-section">
+          <h3>Envelope (ADSR)</h3>
+          <div class="controls-row">
+            <label for="attack"
+              >Attack: <span id="attack-val">0.05</span>s</label
+            >
+            <input
+              type="range"
+              id="attack"
+              min="0.01"
+              max="1"
+              step="0.01"
+              value="0.05"
+            />
+          </div>
+          <div class="controls-row">
+            <label for="decay"
+              >Decay: <span id="decay-val">0.10</span>s</label
+            >
+            <input
+              type="range"
+              id="decay"
+              min="0.01"
+              max="1"
+              step="0.01"
+              value="0.10"
+            />
+          </div>
+          <div class="controls-row">
+            <label for="sustain"
+              >Sustain: <span id="sustain-val">0.70</span></label
+            >
+            <input
+              type="range"
+              id="sustain"
+              min="0.01"
+              max="1"
+              step="0.01"
+              value="0.70"
+            />
+          </div>
+          <div class="controls-row">
+            <label for="release"
+              >Release: <span id="release-val">0.20</span>s</label
+            >
+            <input
+              type="range"
+              id="release"
+              min="0.01"
+              max="2"
+              step="0.01"
+              value="0.20"
+            />
+          </div>
+        </div>
+
+        <div class="controls-section">
+          <h3>LFO &amp; Output</h3>
+          <div class="controls-row">
+            <label for="lfo-rate"
+              >LFO Rate: <span id="lfo-rate-val">5</span>Hz</label
+            >
+            <input
+              type="range"
+              id="lfo-rate"
+              min="0.1"
+              max="20"
+              step="0.1"
+              value="5"
+            />
+          </div>
+
+          <div class="controls-row">
+            <label for="lfo-depth"
+              >LFO Depth: <span id="lfo-depth-val">20</span></label
+            >
+            <input
+              type="range"
+              id="lfo-depth"
+              min="0"
+              max="100"
+              step="1"
+              value="20"
+            />
+          </div>
+
+          <div class="controls-row">
+            <label for="limiter-toggle">Limiter:</label>
+            <label class="toggle">
+              <input type="checkbox" id="limiter-toggle" checked />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
       </div>
 
       <div class="keyboard-container">

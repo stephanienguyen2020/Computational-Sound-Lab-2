@@ -1,12 +1,89 @@
 document.addEventListener("DOMContentLoaded", function (event) {
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
+  // Compressor / Limiter node
+  const compressor = audioCtx.createDynamicsCompressor();
+  compressor.threshold.setValueAtTime(-6, audioCtx.currentTime);
+  compressor.knee.setValueAtTime(3, audioCtx.currentTime);
+  compressor.ratio.setValueAtTime(20, audioCtx.currentTime);
+  compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
+  compressor.release.setValueAtTime(0.1, audioCtx.currentTime);
+
   const globalGain = audioCtx.createGain();
   globalGain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-  globalGain.connect(audioCtx.destination);
 
-  const waveformSelect = document.getElementById("waveform");
+  // Limiter is on by default — route through compressor
+  globalGain.connect(compressor);
+  compressor.connect(audioCtx.destination);
+
+  // UI Elements
+  const synthModeSelect = document.getElementById("synth-mode");
+  const lfoRateInput = document.getElementById("lfo-rate");
+  const lfoDepthInput = document.getElementById("lfo-depth");
+  const modFreqInput = document.getElementById("mod-freq");
+  const modParamInput = document.getElementById("mod-param");
+  const numPartialsInput = document.getElementById("num-partials");
+  const attackInput = document.getElementById("attack");
+  const decayInput = document.getElementById("decay");
+  const sustainInput = document.getElementById("sustain");
+  const releaseInput = document.getElementById("release");
+  const limiterToggle = document.getElementById("limiter-toggle");
   const visualKeyboard = document.getElementById("visual-keyboard");
+  const partialsRow = document.getElementById("partials-row");
+
+  // UI Value Displays
+  const lfoRateVal = document.getElementById("lfo-rate-val");
+  const lfoDepthVal = document.getElementById("lfo-depth-val");
+  const modFreqVal = document.getElementById("mod-freq-val");
+  const modParamVal = document.getElementById("mod-param-val");
+  const numPartialsVal = document.getElementById("num-partials-val");
+  const attackVal = document.getElementById("attack-val");
+  const decayVal = document.getElementById("decay-val");
+  const sustainVal = document.getElementById("sustain-val");
+  const releaseVal = document.getElementById("release-val");
+
+  // Update displays on input
+  lfoRateInput.addEventListener("input", (e) => (lfoRateVal.textContent = e.target.value));
+  lfoDepthInput.addEventListener("input", (e) => (lfoDepthVal.textContent = e.target.value));
+  modFreqInput.addEventListener("input", (e) => (modFreqVal.textContent = e.target.value));
+  modParamInput.addEventListener("input", (e) => (modParamVal.textContent = e.target.value));
+  numPartialsInput.addEventListener("input", (e) => (numPartialsVal.textContent = e.target.value));
+  attackInput.addEventListener("input", (e) => (attackVal.textContent = parseFloat(e.target.value).toFixed(2)));
+  decayInput.addEventListener("input", (e) => (decayVal.textContent = parseFloat(e.target.value).toFixed(2)));
+  sustainInput.addEventListener("input", (e) => (sustainVal.textContent = parseFloat(e.target.value).toFixed(2)));
+  releaseInput.addEventListener("input", (e) => (releaseVal.textContent = parseFloat(e.target.value).toFixed(2)));
+
+  // Limiter toggle
+  limiterToggle.addEventListener("change", () => {
+    globalGain.disconnect();
+    if (limiterToggle.checked) {
+      globalGain.connect(compressor);
+      compressor.connect(audioCtx.destination);
+    } else {
+      globalGain.connect(audioCtx.destination);
+    }
+  });
+
+  // Update label based on mode
+  synthModeSelect.addEventListener("change", updateLabels);
+
+  function updateLabels() {
+    const mode = synthModeSelect.value;
+    const paramLabel = document.querySelector('label[for="mod-param"]');
+    if (mode === "additive") {
+      paramLabel.childNodes[0].textContent = "Partial Falloff: ";
+      partialsRow.style.display = "flex";
+    } else if (mode === "am") {
+      paramLabel.childNodes[0].textContent = "Mod Depth: ";
+      partialsRow.style.display = "none";
+    } else if (mode === "fm") {
+      paramLabel.childNodes[0].textContent = "Mod Index: ";
+      partialsRow.style.display = "none";
+    }
+  }
+
+  // Initialize labels
+  updateLabels();
 
   // Keys => Frequencies Map
   const keyData = [
@@ -36,7 +113,7 @@ document.addEventListener("DOMContentLoaded", function (event) {
     { code: "85", label: "U", note: "B", freq: 987.77, type: "white" },
   ];
 
-  // Build the frequency map from keyData for O(1) access
+  // Build the frequency map
   const keyboardFrequencyMap = {};
   keyData.forEach((k) => {
     keyboardFrequencyMap[k.code] = k.freq;
@@ -51,7 +128,6 @@ document.addEventListener("DOMContentLoaded", function (event) {
       keyEl.dataset.key = key.code;
       keyEl.innerHTML = `<span>${key.note}</span><span class="key-label">${key.label}</span>`;
 
-      // Mouse interaction
       keyEl.addEventListener("mousedown", () => {
         if (audioCtx.state === "suspended") audioCtx.resume();
         if (!activeOscillators[key.code]) {
@@ -75,22 +151,18 @@ document.addEventListener("DOMContentLoaded", function (event) {
 
   generateKeyboard();
 
-  // Store active oscillators and their gain nodes
-  // Structure: { key: { osc: OscillatorNode, gain: GainNode } }
+  // Store active notes
+  // Structure: { key: { oscs: [OscillatorNode], gain: GainNode } }
   const activeOscillators = {};
 
   window.addEventListener("keydown", keyDown, false);
   window.addEventListener("keyup", keyUp, false);
 
   function keyDown(event) {
-    // Resume audio context if suspended
     if (audioCtx.state === "suspended") {
       audioCtx.resume();
     }
-
     const key = (event.detail || event.which).toString();
-
-    // Prevent repeating keys
     if (keyboardFrequencyMap[key] && !activeOscillators[key]) {
       playNote(key);
       triggerVisual(key, true);
@@ -106,64 +178,144 @@ document.addEventListener("DOMContentLoaded", function (event) {
   }
 
   function playNote(key) {
-    const osc = audioCtx.createOscillator();
-    const noteGain = audioCtx.createGain();
-
     const frequency = keyboardFrequencyMap[key];
-    osc.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+    const mode = synthModeSelect.value;
 
-    const waveform = waveformSelect.value;
-    osc.type = waveform;
-
-    // ADSR Envelope parameters
-    const attackTime = 0.05;
-    const decayTime = 0.1;
-    const sustainLevel = 0.7;
-
-    // Connect: Osc -> NoteGain -> GlobalGain -> Destination
-    osc.connect(noteGain);
+    // Master gain for this note (ADSR applied here)
+    const noteGain = audioCtx.createGain();
     noteGain.connect(globalGain);
 
-    // Attack phase
-    noteGain.gain.setValueAtTime(0, audioCtx.currentTime);
-    noteGain.gain.linearRampToValueAtTime(
-      1.0,
-      audioCtx.currentTime + attackTime
-    );
+    // Read ADSR values from sliders
+    const now = audioCtx.currentTime;
+    const attack = parseFloat(attackInput.value);
+    const decay = parseFloat(decayInput.value);
+    const sustain = parseFloat(sustainInput.value);
 
-    // Decay/Sustain phase
-    noteGain.gain.exponentialRampToValueAtTime(
-      sustainLevel,
-      audioCtx.currentTime + attackTime + decayTime
-    );
+    noteGain.gain.setValueAtTime(0, now);
+    noteGain.gain.linearRampToValueAtTime(1.0, now + attack);
+    noteGain.gain.exponentialRampToValueAtTime(Math.max(sustain, 0.001), now + attack + decay);
 
-    osc.start();
+    let oscillators = [];
 
-    activeOscillators[key] = { osc: osc, gain: noteGain };
+    if (mode === "additive") {
+      // Additive Synthesis: variable number of partials
+      const numPartials = parseInt(numPartialsInput.value);
+      const falloff = parseFloat(modParamInput.value) / 1000;
 
-    // Creative: Change background color based on frequency
+      for (let i = 0; i < numPartials; i++) {
+        const p = i + 1;
+        const osc = audioCtx.createOscillator();
+        osc.frequency.setValueAtTime(frequency * p, now);
+        osc.type = "sine";
+
+        const partialGain = audioCtx.createGain();
+        // Amplitude falls off for higher harmonics
+        const amp = 1 / (1 + i * falloff * 20);
+        partialGain.gain.value = amp;
+
+        osc.connect(partialGain);
+        partialGain.connect(noteGain);
+        osc.start(now);
+        oscillators.push(osc);
+      }
+    } else if (mode === "am") {
+      // AM Synthesis
+      const carrier = audioCtx.createOscillator();
+      carrier.frequency.setValueAtTime(frequency, now);
+      carrier.type = "sine";
+
+      const modulator = audioCtx.createOscillator();
+      modulator.frequency.setValueAtTime(parseFloat(modFreqInput.value), now);
+      modulator.type = "sine";
+
+      const modGain = audioCtx.createGain();
+      // Map param to depth (0-1)
+      const depth = parseFloat(modParamInput.value) / 1000;
+
+      const carrierGain = audioCtx.createGain();
+      carrierGain.gain.value = 1 - depth / 2;
+      modGain.gain.value = depth / 2;
+
+      modulator.connect(modGain);
+      modGain.connect(carrierGain.gain);
+
+      carrier.connect(carrierGain);
+      carrierGain.connect(noteGain);
+
+      carrier.start(now);
+      modulator.start(now);
+
+      oscillators.push(carrier, modulator);
+    } else if (mode === "fm") {
+      // FM Synthesis
+      const carrier = audioCtx.createOscillator();
+      carrier.frequency.setValueAtTime(frequency, now);
+      carrier.type = "sine";
+
+      const modulator = audioCtx.createOscillator();
+      modulator.frequency.setValueAtTime(parseFloat(modFreqInput.value), now);
+      modulator.type = "sine";
+
+      const modGain = audioCtx.createGain();
+      // Map param to index
+      const modIndex = parseFloat(modParamInput.value);
+      modGain.gain.value = modIndex;
+
+      modulator.connect(modGain);
+      modGain.connect(carrier.frequency);
+
+      carrier.connect(noteGain);
+
+      carrier.start(now);
+      modulator.start(now);
+
+      oscillators.push(carrier, modulator);
+    }
+
+    // LFO Implementation (Vibrato)
+    const lfo = audioCtx.createOscillator();
+    lfo.frequency.setValueAtTime(parseFloat(lfoRateInput.value), now);
+
+    const lfoGain = audioCtx.createGain();
+    lfoGain.gain.value = parseFloat(lfoDepthInput.value);
+
+    lfo.connect(lfoGain);
+
+    // Apply LFO to relevant oscillators' frequency
+    if (mode === "additive") {
+      oscillators.forEach((osc) => lfoGain.connect(osc.frequency));
+    } else {
+      // For AM/FM, apply to the first oscillator (Carrier)
+      if (oscillators.length > 0) {
+        lfoGain.connect(oscillators[0].frequency);
+      }
+    }
+
+    lfo.start(now);
+    oscillators.push(lfo);
+
+    activeOscillators[key] = { oscs: oscillators, gain: noteGain };
     document.body.style.backgroundColor = getFrequencyColor(frequency);
   }
 
   function stopNote(key) {
     const activeNote = activeOscillators[key];
     if (activeNote) {
-      const { osc, gain } = activeNote;
-      const releaseTime = 0.2;
+      const { oscs, gain } = activeNote;
+      const releaseTime = parseFloat(releaseInput.value);
+      const now = audioCtx.currentTime;
 
-      // Release phase
-      // Cancel any scheduled future changes
-      gain.gain.cancelScheduledValues(audioCtx.currentTime);
-      gain.gain.setValueAtTime(gain.gain.value, audioCtx.currentTime); // Set current value as start point
-      gain.gain.exponentialRampToValueAtTime(
-        0.001,
-        audioCtx.currentTime + releaseTime
-      ); // Ramp to near zero
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + releaseTime);
 
-      osc.stop(audioCtx.currentTime + releaseTime);
-
-      // Cleanup
-      setTimeout(() => {}, releaseTime * 1000);
+      oscs.forEach((osc) => {
+        try {
+          osc.stop(now + releaseTime);
+        } catch (e) {
+          // ignore
+        }
+      });
 
       delete activeOscillators[key];
     }
@@ -181,7 +333,6 @@ document.addEventListener("DOMContentLoaded", function (event) {
   }
 
   function getFrequencyColor(freq) {
-    // Map frequency to hue
     const minFreq = 260;
     const maxFreq = 1000;
     const hue = ((freq - minFreq) / (maxFreq - minFreq)) * 360;
